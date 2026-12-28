@@ -22,7 +22,6 @@ async function downloadBinary(asset, dest) {
   const url = `https://github.com/${REPO}/releases/download/${VERSION}/${asset}.tar.gz`;
   const response = await fetch(url, { redirect: "follow" });
   if (!response.ok) throw new Error(`download failed: HTTP ${response.status} for ${url}`);
-  const { gunzipSync } = require("node:zlib");
   const { execFileSync } = require("node:child_process");
   const { mkdtempSync, readdirSync } = require("node:fs");
   const { tmpdir } = require("node:os");
