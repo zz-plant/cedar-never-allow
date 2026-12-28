@@ -1,0 +1,17 @@
+{
+  "name": "cedar-never-allow",
+  "version": "0.1.0",
+  "description": "Verify Cedar policies against plain-YAML never-allow rules with CVC5 counterexamples",
+  "license": "Apache-2.0",
+  "bin": {
+    "never-allow": "./cli.js"
+  },
+  "files": ["cli.js", "README.md"],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zz-plant/cedar-never-allow.git"
+  }
+}

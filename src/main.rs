@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::str::FromStr;
 
 use cedar_policy::{Authorizer, Decision, PolicySet, Schema};
@@ -28,7 +29,12 @@ enum Commands {
         config: PathBuf,
         #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
+        /// Also write a SARIF 2.1.0 report to this path
+        #[arg(long)]
+        sarif: Option<PathBuf>,
     },
+    /// Check that CVC5 1.3.1 is available
+    Doctor,
     /// Print the Cedar policy generated for each never-allow rule
     Explain {
         #[arg(long, default_value = "never-allow.yml")]
@@ -47,6 +53,7 @@ enum Commands {
 enum OutputFormat {
     Text,
     Json,
+    Sarif,
 }
 
 #[derive(Debug, Deserialize)]
@@ -234,6 +241,9 @@ async fn check(config_path: &Path) -> Result<Vec<RuleResult>, String> {
             return Err(format!("unsupported version {v}; expected 1"));
         }
     }
+    if config.never_allow.is_empty() {
+        return Err("never_allow must contain at least one rule".into());
+    }
     let schema_path = resolve_path(config_path, &config.schema);
     let schema_text = read_text(&schema_path)?;
     let (schema, _warnings) = Schema::from_cedarschema_str(&schema_text)
@@ -350,6 +360,83 @@ async fn check(config_path: &Path) -> Result<Vec<RuleResult>, String> {
     Ok(results)
 }
 
+fn format_sarif(results: &[RuleResult], config_path: &Path) -> String {
+    let rules: Vec<_> = results
+        .iter()
+        .map(|r| {
+            json!({
+                "id": r.id,
+                "name": r.id,
+                "shortDescription": { "text": r.description.clone().unwrap_or_else(|| r.id.clone()) },
+            })
+        })
+        .collect();
+    let findings: Vec<_> = results
+        .iter()
+        .filter(|r| r.status != "pass")
+        .map(|r| {
+            let mut text = match r.status.as_str() {
+                "fail" => format!("Never-allow rule violated: {}", r.id),
+                _ => format!("Never-allow check error: {}", r.id),
+            };
+            if let Some(desc) = &r.description {
+                text.push_str(&format!(" — {desc}"));
+            }
+            if let Some(cex) = &r.counterexample {
+                text.push_str(&format!("\n{cex}"));
+            }
+            if let Some(err) = &r.error {
+                text.push_str(&format!("\n{err}"));
+            }
+            json!({
+                "ruleId": r.id,
+                "level": if r.status == "fail" { "error" } else { "warning" },
+                "message": { "text": text },
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": { "uri": config_path.to_string_lossy() }
+                    }
+                }]
+            })
+        })
+        .collect();
+    serde_json::to_string_pretty(&json!({
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {
+                "driver": {
+                    "name": "never-allow",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "informationUri": "https://github.com/zz-plant/cedar-never-allow",
+                    "rules": rules
+                }
+            },
+            "results": findings
+        }]
+    }))
+    .unwrap()
+}
+
+fn doctor() -> Result<(), String> {
+    let cvc5 = std::env::var("CVC5").unwrap_or_else(|_| "cvc5".into());
+    let output = Command::new(&cvc5).arg("--version").output().map_err(|e| {
+        format!("could not run cvc5 ({cvc5}): {e}. Install cvc5 1.3.1 or set CVC5.")
+    })?;
+    if !output.status.success() {
+        return Err(format!("cvc5 --version exited with {}", output.status));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let first = text.lines().next().unwrap_or("").trim().to_string();
+    if !text.contains("1.3.1") {
+        return Err(format!(
+            "cvc5 1.3.1 is required by cedar-policy-symcc 0.10; found: {first}"
+        ));
+    }
+    println!("ok   cvc5 1.3.1 ({cvc5})");
+    Ok(())
+}
+
 fn explain(config_path: &Path) -> Result<Vec<String>, String> {
     let text = read_text(config_path)?;
     let config: Config = serde_yaml::from_str(&text).map_err(|e| format!("invalid YAML: {e}"))?;
@@ -399,6 +486,12 @@ fn write_example(dir: &Path, force: bool) -> Result<(), String> {
 async fn main() {
     let cli = Cli::parse();
     match cli.command {
+        Commands::Doctor => {
+            if let Err(e) = doctor() {
+                eprintln!("error: {e}");
+                std::process::exit(2);
+            }
+        }
         Commands::Explain { config } => match explain(&config) {
             Ok(lines) => {
                 for line in lines {
@@ -416,10 +509,20 @@ async fn main() {
                 std::process::exit(2);
             }
         }
-        Commands::Check { config, format } => match check(&config).await {
+        Commands::Check {
+            config,
+            format,
+            sarif,
+        } => match check(&config).await {
             Ok(results) => {
                 let failed = results.iter().filter(|r| r.status == "fail").count();
                 let errored = results.iter().filter(|r| r.status == "error").count();
+                if let Some(path) = &sarif {
+                    if let Err(e) = std::fs::write(path, format_sarif(&results, &config)) {
+                        eprintln!("error: could not write {}: {e}", path.display());
+                        std::process::exit(2);
+                    }
+                }
                 match format {
                     OutputFormat::Json => {
                         let payload = json!({
@@ -467,6 +570,9 @@ async fn main() {
                             failed,
                             errored
                         );
+                    }
+                    OutputFormat::Sarif => {
+                        println!("{}", format_sarif(&results, &config));
                     }
                 }
                 std::process::exit(if failed == 0 && errored == 0 { 0 } else { 1 });

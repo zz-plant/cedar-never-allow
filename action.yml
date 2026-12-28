@@ -17,6 +17,9 @@ outputs:
   report:
     description: Human-readable check report
     value: ${{ steps.check.outputs.report }}
+  sarif-path:
+    description: Path to the SARIF 2.1.0 report
+    value: ${{ steps.check.outputs.sarif-path }}
 runs:
   using: composite
   steps:
@@ -35,9 +38,42 @@ runs:
           install -m 0755 "$CVC5_FOUND" "$BIN"
         fi
         echo "CVC5=$BIN" >> "$GITHUB_ENV"
-    - name: Build never-allow
+    - name: Install never-allow
       shell: bash
-      run: cargo build --release --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
+      env:
+        ACTION_REPO: ${{ github.action_repository }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+        OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+        ARCH="$(uname -m)"
+        case "$OS-$ARCH" in
+          linux-x86_64) ASSET="never-allow-linux-x86_64.tar.gz" ;;
+          darwin-arm64) ASSET="never-allow-macos-arm64.tar.gz" ;;
+          darwin-x86_64) ASSET="never-allow-macos-x86_64.tar.gz" ;;
+          *) ASSET="" ;;
+        esac
+        REPO="${ACTION_REPO:-zz-plant/cedar-never-allow}"
+        BIN="$RUNNER_TEMP/never-allow-bin"
+        for REF in "${ACTION_REF:-}" "v0.1.0"; do
+          [ -n "$REF" ] || continue
+          [ -n "$ASSET" ] || break
+          if curl -fsSL "https://github.com/${REPO}/releases/download/${REF}/${ASSET}" -o "$RUNNER_TEMP/never-allow.tar.gz" 2>/dev/null; then
+            rm -rf "$RUNNER_TEMP/never-allow-extract"
+            mkdir -p "$RUNNER_TEMP/never-allow-extract"
+            tar -xzf "$RUNNER_TEMP/never-allow.tar.gz" -C "$RUNNER_TEMP/never-allow-extract"
+            FOUND="$(find "$RUNNER_TEMP/never-allow-extract" -type f -name never-allow | head -1)"
+            if [ -n "$FOUND" ]; then
+              install -m 0755 "$FOUND" "$BIN"
+              break
+            fi
+          fi
+        done
+        if [ ! -x "$BIN" ]; then
+          cargo build --release --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
+          BIN="$GITHUB_ACTION_PATH/target/release/never-allow"
+        fi
+        echo "NEVER_ALLOW_BIN=$BIN" >> "$GITHUB_ENV"
     - name: Check never-allow rules
       id: check
       shell: bash
@@ -49,7 +85,7 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
         set +e
-        "$GITHUB_ACTION_PATH/target/release/never-allow" check --config "$CONFIG" --format text > "$RUNNER_TEMP/never-allow.txt" 2>&1
+        "$NEVER_ALLOW_BIN" check --config "$CONFIG" --format text --sarif "$RUNNER_TEMP/never-allow.sarif" > "$RUNNER_TEMP/never-allow.txt" 2>&1
         code=$?
         set -e
         cat "$RUNNER_TEMP/never-allow.txt"
@@ -57,6 +93,7 @@ runs:
           echo "report<<NEVER_ALLOW_EOF"
           cat "$RUNNER_TEMP/never-allow.txt"
           echo "NEVER_ALLOW_EOF"
+          echo "sarif-path=$RUNNER_TEMP/never-allow.sarif"
         } >> "$GITHUB_OUTPUT"
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
           {

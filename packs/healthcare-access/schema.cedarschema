@@ -1,0 +1,14 @@
+entity Role;
+entity Patient {
+  sensitivity: String,
+  ward: String,
+  state: String,
+};
+action "read" appliesTo {
+  principal: [Role],
+  resource: [Patient],
+};
+action "write" appliesTo {
+  principal: [Role],
+  resource: [Patient],
+};

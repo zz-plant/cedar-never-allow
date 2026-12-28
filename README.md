@@ -12,6 +12,7 @@ Requirements: Rust (stable), and CVC5 **1.3.1** (the version required by `cedar-
 
 ```sh
 cargo build --release
+./target/release/never-allow doctor          # checks cvc5 1.3.1
 ./target/release/never-allow init --dir demo
 cd demo
 CVC5=/path/to/cvc5 ../target/release/never-allow check
@@ -98,9 +99,25 @@ jobs:
           config: never-allow.yml
 ```
 
-The composite action installs CVC5 1.3.1, builds `never-allow`, runs the check, writes the report to the job summary, and comments on the PR when running on `pull_request`. It exits non-zero on any violation or error.
+The composite action installs CVC5 1.3.1, downloads the matching prebuilt `never-allow` binary from GitHub Releases (falling back to `cargo build --release` if unavailable), runs the check, writes a SARIF report to `sarif-path`, writes the text report to the job summary, and comments on the PR when running on `pull_request`. It exits non-zero on any violation or error.
 
-For a local prebuilt binary workflow, download a CVC5 1.3.1 static release for your platform and run `never-allow check --config never-allow.yml --format json` in CI.
+To upload findings to GitHub code scanning, add a step after the action:
+
+```yaml
+      - uses: your-org/cedar-never-allow@v0
+        id: never-allow
+        with:
+          config: never-allow.yml
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: ${{ steps.never-allow.outputs.sarif-path }}
+```
+
+The action needs `pull-requests: write` to comment and `security-events: write`
+if you upload SARIF. Prebuilt binaries are published for Linux x86_64, macOS
+arm64, and macOS x86_64. `never-allow check --format json` and `--format sarif`
+are available for other CI systems.
 
 ## How it works
 
@@ -117,6 +134,11 @@ No heuristics and no sampling: the solver either proves disjointness for the sch
 - This is a policy analysis tool, not an authorization runtime, policy editor, or legal-compliance product. Do not treat example rules as legal advice.
 - CVC5 must match the version required by the pinned `cedar-policy-symcc` release. Version drift can break the SMT interface.
 - The YAML surface is intentionally small. For complex conditions, use `when` with Cedar expressions or write the policy directly in `policies.cedar`.
+
+## Packs and wrappers
+
+- [`packs/healthcare-access/`](packs/healthcare-access/) — engineering example with three access rules; not legal advice.
+- [`npm/`](npm/) — `npx cedar-never-allow` wrapper that downloads the matching release binary on first run (publishing pending npm trusted-publisher setup).
 
 ## Prior art and license
 
