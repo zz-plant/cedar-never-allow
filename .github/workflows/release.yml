@@ -16,10 +16,6 @@ jobs:
         include:
           - os: ubuntu-latest
             asset: never-allow-linux-x86_64
-          - os: macos-14
-            asset: never-allow-macos-arm64
-          - os: macos-13
-            asset: never-allow-macos-x86_64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

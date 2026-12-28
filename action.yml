@@ -49,8 +49,6 @@ runs:
         ARCH="$(uname -m)"
         case "$OS-$ARCH" in
           linux-x86_64) ASSET="never-allow-linux-x86_64.tar.gz" ;;
-          darwin-arm64) ASSET="never-allow-macos-arm64.tar.gz" ;;
-          darwin-x86_64) ASSET="never-allow-macos-x86_64.tar.gz" ;;
           *) ASSET="" ;;
         esac
         REPO="${ACTION_REPO:-zz-plant/cedar-never-allow}"

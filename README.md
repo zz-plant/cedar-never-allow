@@ -115,8 +115,7 @@ To upload findings to GitHub code scanning, add a step after the action:
 ```
 
 The action needs `pull-requests: write` to comment and `security-events: write`
-if you upload SARIF. Prebuilt binaries are published for Linux x86_64, macOS
-arm64, and macOS x86_64. `never-allow check --format json` and `--format sarif`
+if you upload SARIF. Prebuilt binaries are published for Linux x86_64; other platforms fall back to `cargo build --release`. `never-allow check --format json` and `--format sarif`
 are available for other CI systems.
 
 ## How it works
