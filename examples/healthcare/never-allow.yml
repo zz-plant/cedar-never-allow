@@ -1,0 +1,22 @@
+version: 1
+schema: schema.cedarschema
+policies:
+  - policies.cedar
+never_allow:
+  - id: no-nurse-high-sensitivity
+    description: Nurses must never read high-sensitivity patient records
+    principal:
+      type: Role
+      id: nurse
+    action:
+      id: read
+    resource:
+      type: Patient
+      attrs:
+        sensitivity: high
+  - id: no-ward-escape
+    description: No role may read records from the restricted ward
+    resource:
+      type: Patient
+      attrs:
+        ward: restricted
