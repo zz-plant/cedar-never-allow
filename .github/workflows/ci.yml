@@ -23,3 +23,20 @@ jobs:
         run: cargo test
       - name: Smoke test
         run: CVC5="$(command -v cvc5)" ./scripts/smoke.sh
+
+  action-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the composite action on the failing example
+        id: check
+        uses: ./
+        continue-on-error: true
+        with:
+          config: examples/healthcare/never-allow.yml
+          comment: "false"
+      - name: Require the action to fail on a violation
+        if: steps.check.outcome != 'failure'
+        run: |
+          echo "expected the action to fail on a violation" >&2
+          exit 1
