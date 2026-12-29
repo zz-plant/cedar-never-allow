@@ -94,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: your-org/cedar-never-allow@v0
+      - uses: zz-plant/cedar-never-allow@v0.1.0
         with:
           config: never-allow.yml
 ```
@@ -104,7 +104,7 @@ The composite action installs CVC5 1.3.1, downloads the matching prebuilt `never
 To upload findings to GitHub code scanning, add a step after the action:
 
 ```yaml
-      - uses: your-org/cedar-never-allow@v0
+      - uses: zz-plant/cedar-never-allow@v0.1.0
         id: never-allow
         with:
           config: never-allow.yml
