@@ -4,6 +4,12 @@ Verify that your Cedar authorization policies never allow requests that match a 
 
 Built on [Cedar](https://www.cedarpolicy.com/), [Cedar SymCC](https://github.com/cedar-policy/cedar/tree/main/cedar-policy-symcc), and [CVC5](https://cvc5.github.io/). No theorem-prover syntax in the YAML or the output.
 
+<p align="center">
+  <img src="docs/readme/check.svg" alt="A looping terminal clip of never-allow check on the demo files. First the broad policy: both rules fail, and the nurse rule shows a nurse reading a high-sensitivity record. Then the policy allows only doctors: the nurse rule passes and the restricted-ward rule still fails" width="664">
+</p>
+
+Two runs on the demo files, with the output shortened. First, any role may read, and each rule comes back with a request that breaks it. Then only doctors may read, which fixes the nurse rule and leaves the ward rule failing.
+
 > Status: v0 MVP. The YAML compiler is a small wrapper around Cedar SymCC. Cedar SymCC is formally modeled in Lean; this project is not affiliated with AWS or the Cedar project.
 
 ## 5-minute demo
